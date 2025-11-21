@@ -1,0 +1,5 @@
+# ISO Metric Thread Generator for Autodesk Fusion 360
+# No external dependencies required - uses only Python standard library
+#
+# Optional development dependencies (uncomment if needed):
+# pytest>=7.0.0  # For running tests with pytest (optional, unittest works fine)

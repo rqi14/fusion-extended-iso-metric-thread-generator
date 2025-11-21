@@ -1,0 +1,84 @@
+name: Test Thread Generator
+
+on:
+  push:
+    branches: [main, master]
+  pull_request:
+    branches: [main, master]
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    strategy:
+      matrix:
+        python-version: ['3.9', '3.10', '3.11', '3.12']
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python ${{ matrix.python-version }}
+        uses: actions/setup-python@v5
+        with:
+          python-version: ${{ matrix.python-version }}
+
+      - name: Run unit tests
+        run: python test_generate_thread.py -v
+
+      - name: Verify generated XML matches reference
+        run: |
+          python generate_thread.py --reference --output generated_test.xml
+          python -c "
+          import xml.etree.ElementTree as ET
+
+          ref = ET.parse('example/ISOMetricOpticalGenerated.xml').getroot()
+          gen = ET.parse('generated_test.xml').getroot()
+
+          # Compare all thread values
+          ref_sizes = ref.findall('ThreadSize')
+          gen_sizes = gen.findall('ThreadSize')
+
+          assert len(ref_sizes) == len(gen_sizes), f'Size count mismatch: {len(ref_sizes)} vs {len(gen_sizes)}'
+
+          for ref_size, gen_size in zip(ref_sizes, gen_sizes):
+              for ref_desig, gen_desig in zip(ref_size.findall('Designation'), gen_size.findall('Designation')):
+                  for ref_thread, gen_thread in zip(ref_desig.findall('Thread'), gen_desig.findall('Thread')):
+                      for dim in ['MajorDia', 'PitchDia', 'MinorDia']:
+                          ref_val = float(ref_thread.find(dim).text)
+                          gen_val = float(gen_thread.find(dim).text)
+                          assert abs(ref_val - gen_val) < 0.0001, f'Mismatch in {dim}'
+
+          print('All values match reference file!')
+          "
+
+      - name: Test CLI help
+        run: python generate_thread.py --help
+
+      - name: Test custom size range generation
+        run: |
+          python generate_thread.py --min 5 --max 10 --pitches 0.5 1.0 --output custom_threads.xml
+          python -c "
+          import xml.etree.ElementTree as ET
+          root = ET.parse('custom_threads.xml').getroot()
+          sizes = root.findall('ThreadSize')
+          print(f'Generated {len(sizes)} thread sizes')
+          assert len(sizes) == 11, f'Expected 11 sizes (5-10 in 0.5 increments), got {len(sizes)}'
+          print('Custom generation test passed!')
+          "
+
+  lint:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+
+      - name: Check Python syntax
+        run: |
+          python -m py_compile generate_thread.py
+          python -m py_compile test_generate_thread.py
+          echo "Syntax check passed!"
